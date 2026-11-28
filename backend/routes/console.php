@@ -1,6 +1,6 @@
 <?php
 
-use Illuminate\\Support\\Facades\\Artisan;
+use Illuminate\Support\Facades\Artisan;
 
 Artisan::command('flowforge:about', function (): void {
     $this->comment('FlowForge AI API is ready.');
