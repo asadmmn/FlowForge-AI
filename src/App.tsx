@@ -26,15 +26,7 @@ function App() {
     workflow.name.toLowerCase().includes(query.toLowerCase()),
   );
 
-  const createWorkflow = () => {
-    const name = window.prompt('Name your workflow');
-    if (!name?.trim()) return;
-    setWorkflows((items) => [
-      { name: name.trim(), trigger: 'Choose a trigger to get started', updated: 'Just now', status: 'Draft', runs: '0', icon: 'bi-stars', tone: 'violet' },
-      ...items,
-    ]);
-    setActiveNav('Workflows');
-  };
+  const createWorkflow = () => { setActiveNav('Builder'); };
 
   return (
     <div className="app-shell">
