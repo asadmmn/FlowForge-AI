@@ -1,11 +1,11 @@
 <?php
 
-namespace App\\Services;
+namespace App\Services;
 
-use App\\Models\\Execution;
-use App\\Models\\Workflow;
-use Illuminate\\Support\\Carbon;
-use Illuminate\\Support\\Str;
+use App\Models\Execution;
+use App\Models\Workflow;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 use RuntimeException;
 
 class WorkflowRunner
@@ -61,7 +61,7 @@ class WorkflowRunner
             }
 
             $execution->update(['status' => 'succeeded', 'output' => $output, 'logs' => $logs, 'finished_at' => Carbon::now()]);
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             $logs[] = ['status' => 'failed', 'message' => $exception->getMessage()];
             $execution->update(['status' => 'failed', 'output' => $output, 'logs' => $logs, 'finished_at' => Carbon::now()]);
         }
