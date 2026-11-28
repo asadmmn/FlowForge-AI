@@ -1,12 +1,12 @@
 <?php
 
-namespace App\\Http\\Controllers;
+namespace App\Http\Controllers;
 
-use App\\Models\\Execution;
-use App\\Models\\Workflow;
-use App\\Services\\WorkflowRunner;
-use Illuminate\\Http\\JsonResponse;
-use Illuminate\\Http\\Request;
+use App\Models\Execution;
+use App\Models\Workflow;
+use App\Services\WorkflowRunner;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 class ExecutionController extends Controller
 {
