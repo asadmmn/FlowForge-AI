@@ -8,7 +8,7 @@ A self-hostable workflow automation workspace for teams that want to connect app
 - [x] React dashboard and visual workflow builder
 - [x] Laravel API foundation for workflow CRUD and execution history
 - [x] Deterministic execution runner with per-step logs (simulation adapters)
-- [ ] Frontend-to-API integration
+- [x] Frontend-to-API integration: persistence, workflow status, manual runs, and execution history
 - [ ] Authentication, queues, retries, and credential-safe integrations
 - [ ] Live AI provider and app integration adapters
 - [ ] Production deployment and operational monitoring
@@ -16,26 +16,47 @@ A self-hostable workflow automation workspace for teams that want to connect app
 ## Stack
 
 - Frontend: React 18, TypeScript, Vite, Bootstrap 5
-- Backend: Laravel 11, PHP 8.2+, SQLite by default (MySQL supported)
+- Backend: Laravel 13, PHP 8.3+, SQLite by default (MySQL supported)
 - AI integrations: provider-agnostic adapter layer (planned)
 
-## Run the frontend
+## Local development
+
+Start the Laravel API first:
+
+```bash
+cd backend
+cp .env.example .env
+composer install
+php artisan key:generate
+touch database/database.sqlite
+php artisan migrate
+php artisan serve
+```
+
+In a second terminal, start the React app:
 
 ```bash
 npm install
 npm run dev
 ```
 
-## Run the API
+Vite proxies `/api` requests to `http://127.0.0.1:8000` during local development. For a separately hosted API, set `VITE_API_BASE_URL` in the frontend environment to the full API base URL (for example, `https://api.example.com/api`) and configure the Laravel CORS allowed origins for the deployed frontend domain.
 
-See [backend/README.md](backend/README.md) for Laravel setup, database migrations, API endpoints, and tests.
+## Frontend API configuration
 
-## Build the frontend
+Copy the root `.env.example` to `.env.local` if you need to override the API base URL. The default `/api` works with the local Vite proxy.
 
-```bash
-npm run build
-```
+## API capabilities
+
+- `GET /api/workflows` — list saved workflows
+- `POST /api/workflows` — create a workflow
+- `GET /api/workflows/{id}` — retrieve a workflow
+- `PUT /api/workflows/{id}` — update workflow name, status, or definition
+- `DELETE /api/workflows/{id}` — delete a workflow
+- `POST /api/workflows/{id}/execute` — execute an active workflow
+- `GET /api/workflows/{id}/executions` — list execution history
+- `GET /api/executions/{id}` — retrieve execution details
 
 ## Current execution boundary
 
-The API can persist workflow definitions, execute active workflows, and store execution results and step logs. Trigger input is passed through. Action and AI nodes currently use explicit simulation adapters; they do not call external services or AI providers. The React builder is not yet connected to the API. Authentication, background queues, retries, encrypted credentials, and live integrations remain future milestones.
+Workflow definitions and execution records are persisted by Laravel. The dashboard can create, edit, activate/pause, delete, and manually run workflows, then display their stored execution history and step logs. Trigger input is passed through. Action and AI nodes currently use explicit simulation adapters; they do not call external services or AI providers. Authentication, background queues, retries, encrypted credentials, and live integrations remain future milestones.
