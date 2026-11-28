@@ -1,4 +1,5 @@
-import { useMemo, useState, type DragEvent } from 'react';
+import { useEffect, useMemo, useState, type DragEvent } from 'react';
+import type { Workflow } from './api';
 
 type Kind = 'trigger' | 'action' | 'ai';
 type Step = { id: number; kind: Kind; title: string; x: number; y: number };
@@ -9,7 +10,10 @@ const meta: Record<Kind, { icon: string; label: string }> = {
   ai: { icon: 'bi-stars', label: 'AI STEP' },
 };
 
-export default function WorkflowBuilder() {
+type DraftPayload = { name: string; steps: Step[]; edges: Edge[] };
+type Props = { initialWorkflow?: Workflow | null; onSave: (draft: DraftPayload) => void; saving?: boolean };
+
+export default function WorkflowBuilder({ initialWorkflow, onSave, saving = false }: Props) {
   const [name, setName] = useState('New lead enrichment');
   const [steps, setSteps] = useState<Step[]>([
     { id: 1, kind: 'trigger', title: 'New form submission', x: 55, y: 80 },
@@ -21,6 +25,17 @@ export default function WorkflowBuilder() {
   const [connectFrom, setConnectFrom] = useState<number | null>(null);
   const [dragId, setDragId] = useState<number | null>(null);
   const [message, setMessage] = useState('Select an output port, then choose another step to connect.');
+  useEffect(() => {
+    if (!initialWorkflow) return;
+    setName(initialWorkflow.name);
+    setSteps(initialWorkflow.definition.steps.map((step) => ({
+      id: Number(step.id), kind: step.type, title: step.name,
+      x: Number(step.config?.x ?? 55), y: Number(step.config?.y ?? 80),
+    })));
+    setEdges(initialWorkflow.definition.edges.map((edge) => ({ from: Number(edge.from), to: Number(edge.to) })));
+    setSelected(initialWorkflow.definition.steps.length ? Number(initialWorkflow.definition.steps[0].id) : null);
+    setMessage('Loaded saved workflow from the API.');
+  }, [initialWorkflow]);
   const current = steps.find((step) => step.id === selected) || null;
   const issues = useMemo(() => {
     const result: string[] = [];
@@ -62,8 +77,8 @@ export default function WorkflowBuilder() {
   return (
     <section className="builder-shell">
       <header className="builder-toolbar">
-        <div className="builder-name-wrap"><i className="bi bi-arrow-left" /><div><input value={name} onChange={(e) => setName(e.target.value)} aria-label="Workflow name" /><small>Draft workflow</small></div></div>
-        <div className="builder-toolbar-actions"><button onClick={() => setMessage(issues.length ? issues[0] : 'Workflow structure validated successfully.')}> <i className="bi bi-check2-circle" /> Validate</button><button className="builder-save" onClick={() => setMessage('Draft saved in this preview session. Database saving will be added with the API.')}> <i className="bi bi-cloud-arrow-up" /> Save draft</button></div>
+        <div className="builder-name-wrap"><i className="bi bi-arrow-left" /><div><input value={name} onChange={(e) => setName(e.target.value)} aria-label="Workflow name" /><small>{initialWorkflow ? 'Saved workflow · editing' : 'New draft workflow'}</small></div></div>
+        <div className="builder-toolbar-actions"><button onClick={() => setMessage(issues.length ? issues[0] : 'Workflow structure validated successfully.')}> <i className="bi bi-check2-circle" /> Validate</button><button className="builder-save" onClick={() => { if (issues.length) { setMessage(issues[0]); return; } onSave({ name, steps, edges }); }} disabled={saving}> <i className="bi bi-cloud-arrow-up" /> {saving ? 'Saving…' : 'Save to database'}</button></div>
       </header>
       <div className="builder-layout">
         <aside className="builder-library">
