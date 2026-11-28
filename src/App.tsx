@@ -1,70 +1,97 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import WorkflowBuilder from './WorkflowBuilder';
+import { api, type Execution, type Workflow } from './api';
 
-type Workflow = {
-  name: string;
-  trigger: string;
-  updated: string;
-  status: 'Active' | 'Draft' | 'Paused';
-  runs: string;
-  icon: string;
-  tone: string;
-};
-
-const initialWorkflows: Workflow[] = [
-  { name: 'New lead enrichment', trigger: 'When a form is submitted', updated: '4 min ago', status: 'Active', runs: '1,284', icon: 'bi-person-plus', tone: 'violet' },
-  { name: 'Support ticket triage', trigger: 'When a ticket is created', updated: '18 min ago', status: 'Active', runs: '856', icon: 'bi-headset', tone: 'blue' },
-  { name: 'Weekly team digest', trigger: 'Every Monday at 9:00 AM', updated: 'Yesterday', status: 'Draft', runs: '12', icon: 'bi-envelope-paper', tone: 'amber' },
-];
+type BuilderDraft = { name: string; steps: Array<{ id: number; kind: 'trigger' | 'action' | 'ai'; title: string; x: number; y: number }>; edges: Array<{ from: number; to: number }> };
 
 function App() {
   const [activeNav, setActiveNav] = useState('Overview');
-  const [workflows, setWorkflows] = useState(initialWorkflows);
+  const [workflows, setWorkflows] = useState<Workflow[]>([]);
+  const [selected, setSelected] = useState<Workflow | null>(null);
+  const [executions, setExecutions] = useState<Execution[]>([]);
   const [query, setQuery] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
 
-  const filtered = workflows.filter((workflow) =>
-    workflow.name.toLowerCase().includes(query.toLowerCase()),
-  );
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    try { setWorkflows(await api.workflows()); setError(''); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Could not load workflows.'); }
+    finally { setLoading(false); }
+  }, []);
 
-  const createWorkflow = () => { setActiveNav('Builder'); };
+  useEffect(() => { void refresh(); }, [refresh]);
+  const openExecutions = async (workflow: Workflow) => {
+    setSelected(workflow);
+    setActiveNav('Executions');
+    try { setExecutions(await api.executions(workflow.id)); setError(''); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Could not load execution history.'); }
+  };
+  const saveDraft = async (draft: BuilderDraft) => {
+    if (!draft.name.trim() || draft.steps.length === 0) { setError('Give the workflow a name and add at least one step.'); return; }
+    const definition = {
+      steps: draft.steps.map((step) => ({ id: String(step.id), type: step.kind, name: step.title, config: { x: step.x, y: step.y } })),
+      edges: draft.edges.map((edge) => ({ from: String(edge.from), to: String(edge.to) })),
+    };
+    setBusy(true); setError('');
+    try {
+      const saved = selected
+        ? await api.updateWorkflow(selected.id, { name: draft.name, definition })
+        : await api.createWorkflow({ name: draft.name, status: 'draft', definition });
+      setSelected(saved); await refresh(); setNotice('Workflow saved to the database.'); setActiveNav('Workflows');
+    } catch (e) { setError(e instanceof Error ? e.message : 'Could not save workflow.'); }
+    finally { setBusy(false); }
+  };
+  const toggleStatus = async (workflow: Workflow) => {
+    try { await api.updateWorkflow(workflow.id, { status: workflow.status === 'active' ? 'paused' : 'active' }); await refresh(); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Could not update workflow.'); }
+  };
+  const runWorkflow = async (workflow: Workflow) => {
+    setBusy(true); setError('');
+    try { await api.execute(workflow.id); await openExecutions(workflow); setNotice('Execution completed and history refreshed.'); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Execution failed.'); }
+    finally { setBusy(false); }
+  };
+  const removeWorkflow = async (workflow: Workflow) => {
+    if (!window.confirm(`Delete "${workflow.name}"?`)) return;
+    try { await api.deleteWorkflow(workflow.id); if (selected?.id === workflow.id) setSelected(null); await refresh(); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Could not delete workflow.'); }
+  };
+  const filtered = workflows.filter((w) => w.name.toLowerCase().includes(query.toLowerCase()));
 
-  return (
-    <div className="app-shell">
-      <aside className="sidebar">
-        <a className="brand" href="#"><span className="brand-mark"><i className="bi bi-diagram-3-fill" /></span><span>flowforge<span className="brand-ai">.ai</span></span></a>
-        <div className="workspace-switch"><div className="workspace-avatar">F</div><div><strong>Flowforge Studio</strong><small>Free workspace</small></div><i className="bi bi-chevron-expand ms-auto" /></div>
-        <div className="nav-label">WORKSPACE</div>
-        {['Overview', 'Workflows', 'Builder', 'Executions', 'Integrations'].map((item) => (
-          <button key={item} className={`nav-link ${activeNav === item ? 'active' : ''}`} onClick={() => setActiveNav(item)}>
-            <i className={`bi ${item === 'Overview' ? 'bi-grid-1x2' : item === 'Workflows' || item === 'Builder' ? 'bi-diagram-3' : item === 'Executions' ? 'bi-clock-history' : 'bi-plug'}`} />{item}
-            {item === 'Workflows' && <span className="nav-count">{workflows.length}</span>}
-          </button>
-        ))}
-        <div className="nav-label mt-4">BUILD</div>
-        {['Templates', 'AI playground'].map((item) => <button key={item} className={`nav-link ${activeNav === item ? 'active' : ''}`} onClick={() => setActiveNav(item)}><i className={item === 'Templates' ? 'bi bi-collection' : 'bi bi-stars'} />{item}</button>)}
-        <div className="sidebar-bottom"><div className="usage-card"><div className="d-flex justify-content-between"><span>Monthly runs</span><strong>2,152 / 5,000</strong></div><div className="usage-track"><span /></div><small>Resets in 12 days</small></div><div className="profile-row"><div className="profile-avatar">AQ</div><div><strong>Workspace Admin</strong><small>admin@flowforge.ai</small></div><i className="bi bi-three-dots ms-auto" /></div></div>
-      </aside>
-
-      <main className="main-area">
-        <header className="topbar"><div className="breadcrumb-text">Workspace <i className="bi bi-chevron-right" /> <strong>{activeNav}</strong></div><div className="top-actions"><button className="icon-button" aria-label="Help"><i className="bi bi-question-circle" /></button><button className="icon-button" aria-label="Notifications"><i className="bi bi-bell" /><span /></button><div className="top-avatar">AQ</div></div></header>
-        <div className="page-content">
-          <section className="welcome-row"><div><div className="eyebrow"><span className="live-dot" /> YOUR AUTOMATION HQ</div><h1>{activeNav === 'Overview' ? 'Good morning, Admin' : activeNav}</h1><p>Here's what's happening across your workflows today.</p></div><button className="btn-create" onClick={createWorkflow}><i className="bi bi-plus-lg" /> Create workflow</button></section>
-          {activeNav === 'Builder' ? <WorkflowBuilder /> : <><section className="stats-grid">
-            <article className="stat-card"><div className="stat-top"><span>Total executions</span><i className="bi bi-lightning-charge" /></div><div className="stat-value">2,152</div><div className="stat-foot positive"><i className="bi bi-arrow-up-right" /> 18.6% <span>vs last month</span></div></article>
-            <article className="stat-card"><div className="stat-top"><span>Active workflows</span><i className="bi bi-diagram-3" /></div><div className="stat-value">{workflows.filter((w) => w.status === 'Active').length.toString().padStart(2, '0')}</div><div className="stat-foot"><span>Across your workspace</span></div></article>
-            <article className="stat-card"><div className="stat-top"><span>Success rate</span><i className="bi bi-check2-circle" /></div><div className="stat-value">98.4<span className="stat-unit">%</span></div><div className="stat-foot positive"><i className="bi bi-arrow-up-right" /> 2.4% <span>vs last month</span></div></article>
-            <article className="stat-card"><div className="stat-top"><span>Time saved</span><i className="bi bi-hourglass-split" /></div><div className="stat-value">46.5<span className="stat-unit">h</span></div><div className="stat-foot"><span>This month</span></div></article>
-          </section>
-          <section className="content-grid">
-            <article className="panel workflow-panel"><div className="panel-heading"><div><h2>Recent workflows</h2><p>Your latest automations at a glance</p></div><button className="text-action" onClick={() => setActiveNav('Workflows')}>View all <i className="bi bi-arrow-up-right" /></button></div><div className="workflow-toolbar"><div className="search-box"><i className="bi bi-search" /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search workflows..." /></div><button className="filter-button"><i className="bi bi-sliders" /> Filter</button></div><div className="workflow-list">{filtered.map((workflow) => <div className="workflow-row" key={workflow.name}><div className={`workflow-icon ${workflow.tone}`}><i className={`bi ${workflow.icon}`} /></div><div className="workflow-info"><strong>{workflow.name}</strong><small>{workflow.trigger}</small></div><div className="workflow-runs"><strong>{workflow.runs}</strong><small>Runs</small></div><span className={`status-pill ${workflow.status.toLowerCase()}`}><span />{workflow.status}</span><span className="workflow-updated">{workflow.updated}</span><button className="row-more" aria-label={`More options for ${workflow.name}`}><i className="bi bi-three-dots" /></button></div>)}{filtered.length === 0 && <div className="empty-state">No workflows match your search.</div>}</div><button className="new-workflow-link" onClick={createWorkflow}><i className="bi bi-plus-circle" /> Create a new workflow</button></article>
-            <article className="panel activity-panel"><div className="panel-heading"><div><h2>Execution activity</h2><p>Live workspace overview</p></div><span className="activity-live"><span /> LIVE</span></div><div className="activity-chart"><div className="chart-y-labels"><span>120</span><span>90</span><span>60</span><span>30</span><span>0</span></div><div className="chart-main"><div className="chart-gridlines"><span /><span /><span /><span /><span /></div><svg viewBox="0 0 420 180" preserveAspectRatio="none" role="img" aria-label="Illustrative workflow executions chart"><defs><linearGradient id="chartFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#7667f8" stopOpacity=".22" /><stop offset="100%" stopColor="#7667f8" stopOpacity="0" /></linearGradient></defs><path d="M0 135 C25 120 35 130 55 112 S95 118 112 95 S150 110 170 78 S210 94 230 72 S270 84 290 54 S330 73 350 43 S390 52 420 25 L420 180 L0 180Z" fill="url(#chartFill)" /><path d="M0 135 C25 120 35 130 55 112 S95 118 112 95 S150 110 170 78 S210 94 230 72 S270 84 290 54 S330 73 350 43 S390 52 420 25" fill="none" stroke="#7869f6" strokeWidth="2.5" /></svg><div className="chart-x-labels"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div></div></div><div className="chart-legend"><span><i className="legend-dot" /> Successful runs</span><span><i className="legend-dot muted" /> Failed runs</span></div><div className="activity-summary"><div><strong>2,152</strong><small>Total runs</small></div><div><strong>34</strong><small>Failed</small></div><div><strong>12.8s</strong><small>Avg. duration</small></div></div></article>
-          </section>
-          <section className="bottom-grid"><article className="panel quick-panel"><div className="panel-heading"><div><h2>Start building</h2><p>Pick up where your ideas begin</p></div></div><div className="quick-actions"><button onClick={createWorkflow}><span className="quick-icon violet"><i className="bi bi-diagram-3" /></span><span><strong>Blank workflow</strong><small>Start from scratch</small></span><i className="bi bi-arrow-up-right ms-auto" /></button><button onClick={() => setActiveNav('Templates')}><span className="quick-icon amber"><i className="bi bi-grid" /></span><span><strong>Explore templates</strong><small>Use a pre-built flow</small></span><i className="bi bi-arrow-up-right ms-auto" /></button><button onClick={() => setActiveNav('AI playground')}><span className="quick-icon blue"><i className="bi bi-stars" /></span><span><strong>Try AI assistant</strong><small>Build with natural language</small></span><i className="bi bi-arrow-up-right ms-auto" /></button></div></article><article className="tip-card"><div className="tip-glow" /><div className="tip-label"><i className="bi bi-stars" /> FLOWFORGE AI TIP</div><h3>Let AI handle the busywork.</h3><p>Turn repetitive tasks into reliable workflows. Start with one small process and scale from there.</p><button onClick={() => setActiveNav('AI playground')}>Explore AI features <i className="bi bi-arrow-right" /></button><div className="tip-decoration"><i className="bi bi-magic" /></div></article></section>
-          <footer className="footer"><span>© 2026 FlowForge AI</span><span>Build smarter. Flow faster.</span><span><i className="bi bi-circle-fill" /> All systems operational</span></footer></>}
-        </div>
-      </main>
-    </div>
-  );
+  return <div className="app-shell">
+    <aside className="sidebar">
+      <a className="brand" href="#"><span className="brand-mark"><i className="bi bi-diagram-3-fill" /></span><span>flowforge<span className="brand-ai">.ai</span></span></a>
+      <div className="workspace-switch"><div className="workspace-avatar">F</div><div><strong>Flowforge Studio</strong><small>API connected workspace</small></div></div>
+      <div className="nav-label">WORKSPACE</div>
+      {['Overview', 'Workflows', 'Builder', 'Executions'].map((item) => <button key={item} className={`nav-link ${activeNav === item ? 'active' : ''}`} onClick={() => { setActiveNav(item); if (item === 'Builder') setSelected(null); }}><i className={`bi ${item === 'Overview' ? 'bi-grid-1x2' : item === 'Workflows' || item === 'Builder' ? 'bi-diagram-3' : 'bi-clock-history'}`} />{item}{item === 'Workflows' && <span className="nav-count">{workflows.length}</span>}</button>)}
+      <div className="sidebar-bottom"><div className="usage-card"><strong>Persistent workspace</strong><small>Workflows and runs are stored by Laravel.</small></div><div className="profile-row"><div className="profile-avatar">AQ</div><div><strong>Workspace Admin</strong><small>Local API session</small></div></div></div>
+    </aside>
+    <main className="main-area">
+      <header className="topbar"><div className="breadcrumb-text">Workspace <i className="bi bi-chevron-right" /> <strong>{activeNav}</strong></div><div className="top-actions"><span className="activity-live"><span /> API CONNECTED</span></div></header>
+      <div className="page-content">
+        <section className="welcome-row"><div><div className="eyebrow"><span className="live-dot" /> WORKFLOW AUTOMATION</div><h1>{activeNav === 'Overview' ? 'Your automation workspace' : activeNav}</h1><p>Manage saved workflows and inspect real execution records.</p></div><button className="btn-create" onClick={() => { setSelected(null); setActiveNav('Builder'); }}><i className="bi bi-plus-lg" /> Create workflow</button></section>
+        {error && <div className="alert alert-danger" role="alert">{error}</div>}
+        {notice && <div className="alert alert-success" role="status">{notice}<button className="btn-close float-end" onClick={() => setNotice('')} aria-label="Dismiss" /></div>}
+        {activeNav === 'Builder' ? <WorkflowBuilder key={selected?.id ?? 'new'} initialWorkflow={selected} onSave={saveDraft} saving={busy} /> :
+        activeNav === 'Executions' ? <section className="panel workflow-panel"><div className="panel-heading"><div><h2>{selected ? selected.name : 'Execution history'}</h2><p>Recorded runs and per-step results from the API</p></div><button className="text-action" onClick={() => selected && void openExecutions(selected)}>Refresh</button></div>
+          {!selected ? <div className="empty-state">Choose a workflow from the Workflows page to inspect its runs.</div> : executions.length === 0 ? <div className="empty-state">No executions recorded yet.</div> : executions.map((run) => <div className="workflow-row" key={run.id}><div className="workflow-icon blue"><i className="bi bi-lightning-charge" /></div><div className="workflow-info"><strong>Run #{run.id}</strong><small>{new Date(run.created_at).toLocaleString()}</small></div><span className={`status-pill ${run.status === 'succeeded' ? 'active' : run.status === 'failed' ? 'paused' : 'draft'}`}>{run.status}</span><div className="workflow-info">{run.logs?.map((log, i) => <small key={i}>{log.step || log.type}: {log.message}</small>)}</div></div>)}
+        </section> :
+        <><section className="stats-grid">
+          <article className="stat-card"><div className="stat-top"><span>Saved workflows</span><i className="bi bi-diagram-3" /></div><div className="stat-value">{workflows.length}</div><div className="stat-foot">Persisted in Laravel</div></article>
+          <article className="stat-card"><div className="stat-top"><span>Active workflows</span><i className="bi bi-play-circle" /></div><div className="stat-value">{workflows.filter((w) => w.status === 'active').length}</div><div className="stat-foot">Ready for manual runs</div></article>
+          <article className="stat-card"><div className="stat-top"><span>Draft workflows</span><i className="bi bi-file-earmark" /></div><div className="stat-value">{workflows.filter((w) => w.status === 'draft').length}</div><div className="stat-foot">Not yet activated</div></article>
+          <article className="stat-card"><div className="stat-top"><span>API status</span><i className="bi bi-hdd-network" /></div><div className="stat-value" style={{fontSize: '1.5rem'}}>Connected</div><div className="stat-foot">Live API response</div></article>
+        </section>
+        <section className="panel workflow-panel"><div className="panel-heading"><div><h2>{activeNav === 'Overview' ? 'Your workflows' : 'All workflows'}</h2><p>Saved workflow definitions from the database</p></div><button className="text-action" onClick={() => void refresh()}>Refresh <i className="bi bi-arrow-clockwise" /></button></div>
+          <div className="workflow-toolbar"><div className="search-box"><i className="bi bi-search" /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search workflows..." /></div></div>
+          {loading ? <div className="empty-state">Loading workflows…</div> : filtered.length === 0 ? <div className="empty-state">No saved workflows yet. Create your first workflow.</div> : filtered.map((workflow) => <div className="workflow-row" key={workflow.id}><div className="workflow-icon violet"><i className="bi bi-diagram-3" /></div><div className="workflow-info"><strong>{workflow.name}</strong><small>{workflow.definition.steps.length} steps · Updated {new Date(workflow.updated_at).toLocaleString()}</small></div><span className={`status-pill ${workflow.status === 'active' ? 'active' : workflow.status === 'paused' ? 'paused' : 'draft'}`}>{workflow.status}</span><button className="filter-button" onClick={() => { setSelected(workflow); setActiveNav('Builder'); }}>Edit</button><button className="filter-button" onClick={() => void toggleStatus(workflow)}>{workflow.status === 'active' ? 'Pause' : 'Activate'}</button><button className="filter-button" disabled={workflow.status !== 'active' || busy} onClick={() => void runWorkflow(workflow)}>Run</button><button className="row-more" aria-label={`Delete ${workflow.name}`} onClick={() => void removeWorkflow(workflow)}><i className="bi bi-trash3" /></button><button className="text-action" onClick={() => void openExecutions(workflow)}>History</button></div>)}
+        </section></>}
+        <footer className="footer"><span>© 2026 FlowForge AI</span><span>Real data · Laravel API</span><span><i className="bi bi-circle-fill" /> API connection active</span></footer>
+      </div>
+    </main>
+  </div>;
 }
-
 export default App;
