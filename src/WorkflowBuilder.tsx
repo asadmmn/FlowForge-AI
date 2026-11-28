@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type DragEvent } from 'react';
 
 type Kind = 'trigger' | 'action' | 'ai';
 type Step = { id: number; kind: Kind; title: string; x: number; y: number };
@@ -49,7 +49,7 @@ export default function WorkflowBuilder() {
     setSelected(id);
   };
 
-  const dropStep = (event: React.DragEvent<HTMLDivElement>) => {
+  const dropStep = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault();
     if (dragId === null) return;
     const rect = event.currentTarget.getBoundingClientRect();
