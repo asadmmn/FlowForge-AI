@@ -9,6 +9,7 @@ A self-hostable workflow automation workspace for teams that want to connect app
 - [x] Laravel API foundation for workflow CRUD and execution history
 - [x] Deterministic execution runner with per-step logs (simulation adapters)
 - [x] Frontend-to-API integration: persistence, workflow status, manual runs, and execution history
+- [x] API registration/login, hashed expiring bearer tokens, logout, and per-user workflow ownership
 - [ ] Authentication, queues, retries, and credential-safe integrations
 - [ ] Live AI provider and app integration adapters
 - [ ] Production deployment and operational monitoring
@@ -45,6 +46,17 @@ Vite proxies `/api` requests to `http://127.0.0.1:8000` during local development
 ## Frontend API configuration
 
 Copy the root `.env.example` to `.env.local` if you need to override the API base URL. The default `/api` works with the local Vite proxy.
+
+
+## Accounts and API authentication
+
+- Register with `POST /api/auth/register` using `name`, `email`, and a password of at least 10 characters.
+- Sign in with `POST /api/auth/login`; both endpoints return a bearer token once.
+- Send `Authorization: Bearer <token>` on protected API requests.
+- Check the current account with `GET /api/auth/me` and revoke the current token with `POST /api/auth/logout`.
+- Tokens are stored as SHA-256 hashes in the database and expire after 30 days. The frontend keeps the session token in browser session storage and clears it on sign-out.
+- Workflow and execution endpoints require authentication. Each account can only access its own workflows and their execution records.
+- Public registration and login are rate-limited. Use HTTPS in production and configure the frontend origin in `CORS_ALLOWED_ORIGINS`.
 
 ## API capabilities
 

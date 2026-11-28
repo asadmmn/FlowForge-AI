@@ -9,9 +9,9 @@ use Illuminate\Validation\Rule;
 
 class WorkflowController extends Controller
 {
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
-        return response()->json(Workflow::query()->latest()->paginate(20));
+        return response()->json($request->user()->workflows()->latest()->paginate(20));
     }
 
     public function store(Request $request): JsonResponse
@@ -29,18 +29,19 @@ class WorkflowController extends Controller
             'definition.edges' => ['sometimes', 'array'],
         ]);
 
-        $workflow = Workflow::create($data);
+        $workflow = $request->user()->workflows()->create($data);
 
         return response()->json(['data' => $workflow], 201);
     }
 
-    public function show(Workflow $workflow): JsonResponse
+    public function show(Request $request, Workflow $workflow): JsonResponse
     {
-        return response()->json(['data' => $workflow]);
+        return response()->json(['data' => $this->ownedWorkflow($request, $workflow)]);
     }
 
     public function update(Request $request, Workflow $workflow): JsonResponse
     {
+        $workflow = $this->ownedWorkflow($request, $workflow);
         $data = $request->validate([
             'name' => ['sometimes', 'required', 'string', 'max:160'],
             'description' => ['nullable', 'string', 'max:2000'],
@@ -59,10 +60,15 @@ class WorkflowController extends Controller
         return response()->json(['data' => $workflow->refresh()]);
     }
 
-    public function destroy(Workflow $workflow): JsonResponse
+    public function destroy(Request $request, Workflow $workflow): JsonResponse
     {
-        $workflow->delete();
+        $this->ownedWorkflow($request, $workflow)->delete();
 
         return response()->json([], 204);
+    }
+
+    private function ownedWorkflow(Request $request, Workflow $workflow): Workflow
+    {
+        return $request->user()->workflows()->whereKey($workflow->getKey())->firstOrFail();
     }
 }

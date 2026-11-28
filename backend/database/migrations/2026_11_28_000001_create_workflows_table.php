@@ -9,6 +9,7 @@ return new class extends Migration {
     {
         Schema::create('workflows', function (Blueprint $table): void {
             $table->id();
+            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
             $table->string('name');
             $table->text('description')->nullable();
             $table->string('status')->default('draft')->index();
