@@ -1,11 +1,46 @@
 import { useCallback, useEffect, useState } from 'react';
 import WorkflowBuilder from './WorkflowBuilder';
-import { api, type Execution, type Workflow } from './api';
+import { api, type Execution, type User, type Workflow } from './api';
 
 type BuilderDraft = { name: string; steps: Array<{ id: number; kind: 'trigger' | 'action' | 'ai'; title: string; x: number; y: number }>; edges: Array<{ from: number; to: number }> };
 
+
+function AuthScreen({ onAuthenticated }: { onAuthenticated: (user: User) => void }) {
+  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault(); setBusy(true); setError('');
+    try {
+      const user = mode === 'login' ? await api.login({ email, password }) : await api.register({ name, email, password });
+      onAuthenticated(user);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Authentication failed.'); }
+    finally { setBusy(false); }
+  };
+  return <div className="auth-shell"><div className="auth-card">
+    <a className="brand auth-brand" href="#"><span className="brand-mark"><i className="bi bi-diagram-3-fill" /></span><span>flowforge<span className="brand-ai">.ai</span></span></a>
+    <div className="eyebrow"><span className="live-dot" /> SECURE WORKSPACE</div>
+    <h1>{mode === 'login' ? 'Welcome back' : 'Create your workspace'}</h1>
+    <p>Sign in to manage your workflows and execution history.</p>
+    <form onSubmit={submit}>
+      {mode === 'register' && <label>Your name<input required value={name} onChange={e => setName(e.target.value)} placeholder="Your name" /></label>}
+      <label>Email address<input required type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" /></label>
+      <label>Password<input required type="password" minLength={mode === 'register' ? 10 : 1} value={password} onChange={e => setPassword(e.target.value)} placeholder={mode === 'register' ? 'At least 10 characters' : 'Your password'} /></label>
+      {error && <div className="alert alert-danger">{error}</div>}
+      <button className="btn-create auth-submit" disabled={busy}>{busy ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create account'}</button>
+    </form>
+    <div className="auth-switch">{mode === 'login' ? "New to FlowForge?" : 'Already have an account?'} <button onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setError(''); }}>{mode === 'login' ? 'Create account' : 'Sign in'}</button></div>
+    <small className="auth-security">API access uses expiring bearer tokens. Your password is never stored in the browser.</small>
+  </div></div>;
+}
+
 function App() {
   const [activeNav, setActiveNav] = useState('Overview');
+  const [user, setUser] = useState<User | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
   const [workflows, setWorkflows] = useState<Workflow[]>([]);
   const [selected, setSelected] = useState<Workflow | null>(null);
   const [executions, setExecutions] = useState<Execution[]>([]);
@@ -22,7 +57,11 @@ function App() {
     finally { setLoading(false); }
   }, []);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    if (!api.hasToken()) { setAuthLoading(false); return; }
+    api.me().then(setUser).catch(() => api.setToken(null)).finally(() => setAuthLoading(false));
+  }, []);
+  useEffect(() => { if (user) void refresh(); }, [refresh, user]);
   const openExecutions = async (workflow: Workflow) => {
     setSelected(workflow);
     setActiveNav('Executions');
@@ -61,6 +100,9 @@ function App() {
   };
   const filtered = workflows.filter((w) => w.name.toLowerCase().includes(query.toLowerCase()));
 
+  if (authLoading) return <div className="auth-loading">Loading secure workspace…</div>;
+  if (!user) return <AuthScreen onAuthenticated={setUser} />;
+
   return <div className="app-shell">
     <aside className="sidebar">
       <a className="brand" href="#"><span className="brand-mark"><i className="bi bi-diagram-3-fill" /></span><span>flowforge<span className="brand-ai">.ai</span></span></a>
@@ -70,7 +112,7 @@ function App() {
       <div className="sidebar-bottom"><div className="usage-card"><strong>Persistent workspace</strong><small>Workflows and runs are stored by Laravel.</small></div><div className="profile-row"><div className="profile-avatar">AQ</div><div><strong>Workspace Admin</strong><small>Local API session</small></div></div></div>
     </aside>
     <main className="main-area">
-      <header className="topbar"><div className="breadcrumb-text">Workspace <i className="bi bi-chevron-right" /> <strong>{activeNav}</strong></div><div className="top-actions"><span className="activity-live"><span /> API CONNECTED</span></div></header>
+      <header className="topbar"><div className="breadcrumb-text">Workspace <i className="bi bi-chevron-right" /> <strong>{activeNav}</strong></div><div className="top-actions"><span className="activity-live"><span /> API CONNECTED</span><span className="signed-in-user">{user.name}</span><button className="filter-button" onClick={async () => { await api.logout(); setUser(null); setWorkflows([]); }}>Sign out</button></div></header>
       <div className="page-content">
         <section className="welcome-row"><div><div className="eyebrow"><span className="live-dot" /> WORKFLOW AUTOMATION</div><h1>{activeNav === 'Overview' ? 'Your automation workspace' : activeNav}</h1><p>Manage saved workflows and inspect real execution records.</p></div><button className="btn-create" onClick={() => { setSelected(null); setActiveNav('Builder'); }}><i className="bi bi-plus-lg" /> Create workflow</button></section>
         {error && <div className="alert alert-danger" role="alert">{error}</div>}
