@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import WorkflowBuilder from './WorkflowBuilder';
 import { api, type Execution, type User, type Workflow } from './api';
 
@@ -12,7 +12,7 @@ function AuthScreen({ onAuthenticated }: { onAuthenticated: (user: User) => void
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const submit = async (event: React.FormEvent) => {
+  const submit = async (event: FormEvent) => {
     event.preventDefault(); setBusy(true); setError('');
     try {
       const user = mode === 'login' ? await api.login({ email, password }) : await api.register({ name, email, password });
