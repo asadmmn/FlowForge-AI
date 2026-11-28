@@ -2,12 +2,24 @@
 
 namespace Tests\Feature;
 
+use App\Models\ApiToken;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 class WorkflowApiTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $user = User::create(['name' => 'Test User', 'email' => 'test@example.com', 'password' => Hash::make('long-test-password')]);
+        $plainToken = 'test-token-for-workflow-tests';
+        $user->apiTokens()->create(['name' => 'Tests', 'token_hash' => hash('sha256', $plainToken), 'expires_at' => now()->addDay()]);
+        $this->withHeader('Authorization', 'Bearer '.$plainToken);
+    }
 
     public function test_it_creates_and_lists_workflows(): void
     {
@@ -60,5 +72,26 @@ class WorkflowApiTest extends TestCase
         $this->postJson("/api/workflows/{$workflow}/execute")
             ->assertUnprocessable()
             ->assertJsonPath('message', 'Only active workflows can be executed.');
+    }
+
+    public function test_a_user_cannot_view_or_delete_another_users_workflow(): void
+    {
+        $other = User::create(['name' => 'Other User', 'email' => 'other@example.com', 'password' => Hash::make('long-test-password')]);
+        $workflow = $other->workflows()->create([
+            'name' => 'Private workflow',
+            'status' => 'draft',
+            'definition' => ['steps' => [['id' => 's1', 'type' => 'trigger', 'name' => 'Start']]],
+        ]);
+
+        $this->getJson("/api/workflows/{$workflow->id}")->assertNotFound();
+        $this->deleteJson("/api/workflows/{$workflow->id}")->assertNotFound();
+        $this->assertDatabaseHas('workflows', ['id' => $workflow->id]);
+    }
+
+    public function test_workflow_endpoints_require_a_valid_bearer_token(): void
+    {
+        $this->withHeader('Authorization', 'Bearer invalid-token')
+            ->getJson('/api/workflows')
+            ->assertUnauthorized();
     }
 }
