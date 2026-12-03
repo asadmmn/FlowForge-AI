@@ -18,13 +18,25 @@ export type User = { id: number; name: string; email: string };
 type Page<T> = { data: T[]; current_page: number; last_page: number; total: number };
 type Envelope<T> = { data: T };
 
-let sessionToken = typeof sessionStorage === 'undefined' ? null : sessionStorage.getItem(TOKEN_KEY);
+function readSessionToken(): string | null {
+  try {
+    return typeof window !== 'undefined' ? window.sessionStorage.getItem(TOKEN_KEY) : null;
+  } catch {
+    return null;
+  }
+}
+
+let sessionToken = readSessionToken();
 export const api = {
   setToken(token: string | null) {
     sessionToken = token;
-    if (typeof sessionStorage !== 'undefined') {
-      if (token) sessionStorage.setItem(TOKEN_KEY, token);
-      else sessionStorage.removeItem(TOKEN_KEY);
+    try {
+      if (typeof window !== 'undefined') {
+        if (token) window.sessionStorage.setItem(TOKEN_KEY, token);
+        else window.sessionStorage.removeItem(TOKEN_KEY);
+      }
+    } catch {
+      // Keep the in-memory session usable when browser storage is unavailable.
     }
   },
   hasToken: () => Boolean(sessionToken),
