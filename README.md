@@ -2,7 +2,9 @@
 
 A self-hostable workflow automation workspace for teams that want to connect apps, automate repetitive work, and add AI steps to business processes.
 
-## Product milestones
+## Project status
+
+The React frontend and Laravel API foundation are implemented. Workflow definitions and execution history are persisted through the API, and the current execution runner uses deterministic simulation adapters for action and AI steps.
 
 - [x] Product scope and repository foundation
 - [x] React dashboard and visual workflow builder
@@ -10,9 +12,20 @@ A self-hostable workflow automation workspace for teams that want to connect app
 - [x] Deterministic execution runner with per-step logs (simulation adapters)
 - [x] Frontend-to-API integration: persistence, workflow status, manual runs, and execution history
 - [x] API registration/login, hashed expiring bearer tokens, logout, and per-user workflow ownership
-- [ ] Authentication, queues, retries, and credential-safe integrations
-- [ ] Live AI provider and app integration adapters
-- [ ] Production deployment and operational monitoring
+- [x] GitHub Actions build and GitHub Pages frontend deployment
+- [ ] Production API hosting, database provisioning, and operational monitoring
+- [ ] Background queues, retries, encrypted credentials, and credential-safe integrations
+- [ ] Live AI provider and third-party app integration adapters
+- [ ] End-to-end testing against a deployed API
+
+## Demo and deployment
+
+- **Frontend demo:** https://asadmmn.github.io/FlowForge-AI/
+- **Source repository:** https://github.com/asadmmn/FlowForge-AI
+
+The frontend is built and deployed to GitHub Pages by the workflow in `.github/workflows/pages.yml`. GitHub Pages hosts static frontend assets only; it does not run the Laravel API. Until a production API is deployed and configured, API-dependent actions such as registration, login, workflow persistence, and execution require a separately running API.
+
+For a local full-stack setup, follow the instructions below.
 
 ## Stack
 
@@ -47,7 +60,6 @@ Vite proxies `/api` requests to `http://127.0.0.1:8000` during local development
 
 Copy the root `.env.example` to `.env.local` if you need to override the API base URL. The default `/api` works with the local Vite proxy.
 
-
 ## Accounts and API authentication
 
 - Register with `POST /api/auth/register` using `name`, `email`, and a password of at least 10 characters.
@@ -71,4 +83,4 @@ Copy the root `.env.example` to `.env.local` if you need to override the API bas
 
 ## Current execution boundary
 
-Workflow definitions and execution records are persisted by Laravel. The dashboard can create, edit, activate/pause, delete, and manually run workflows, then display their stored execution history and step logs. Trigger input is passed through. Action and AI nodes currently use explicit simulation adapters; they do not call external services or AI providers. Authentication, background queues, retries, encrypted credentials, and live integrations remain future milestones.
+Workflow definitions and execution records are persisted by Laravel. The dashboard can create, edit, activate/pause, delete, and manually run workflows, then display their stored execution history and step logs. Trigger input is passed through. Action and AI nodes currently use explicit simulation adapters; they do not call external services or AI providers. Production hosting, background queues, retries, encrypted credentials, and live integrations remain future milestones.
